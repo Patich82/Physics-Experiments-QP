@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy.signal import find_peaks
 
 from physics.density import classical_additive_density
@@ -18,14 +19,14 @@ def l1_distance(x_grid: np.ndarray, rho_a: np.ndarray, rho_b: np.ndarray) -> flo
     """Calcula la distancia L1: integral |rho_a(x) - rho_b(x)| dx."""
     x_arr = np.asarray(x_grid, dtype=np.float64)
     diff = np.abs(np.asarray(rho_a, dtype=np.float64) - np.asarray(rho_b, dtype=np.float64))
-    return float(np.trapz(diff, x_arr))
+    return float(trapezoid(diff, x_arr))
 
 
 def l2_distance(x_grid: np.ndarray, rho_a: np.ndarray, rho_b: np.ndarray) -> float:
     """Calcula la distancia L2: sqrt(integral (rho_a(x) - rho_b(x))^2 dx)."""
     x_arr = np.asarray(x_grid, dtype=np.float64)
     diff = np.asarray(rho_a, dtype=np.float64) - np.asarray(rho_b, dtype=np.float64)
-    return float(np.sqrt(np.trapz(diff * diff, x_arr)))
+    return float(np.sqrt(trapezoid(diff * diff, x_arr)))
 
 
 def additivity_error(
