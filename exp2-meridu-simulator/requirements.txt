@@ -1,0 +1,6 @@
+streamlit<1.50
+sympy
+scipy
+numpy
+plotly
+pytest
