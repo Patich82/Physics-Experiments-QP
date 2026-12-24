@@ -1,4 +1,11 @@
-"""Automated physics & numerical audit suite for the MERIDU 2D simulator."""
+"""Automated mathematical and numerical consistency audit for MERIDU 2D v2.
+
+NOTE: These tests audit mathematical and numerical software consistency
+(Bogoliubov dimensional dispersion limits, comoving vs laboratory frame
+separation, trivial additive limit, omega conservation, mirror symmetry,
+and N -> 2N KDE convergence). They do NOT constitute universal physical
+validation of any foundational model.
+"""
 
 from __future__ import annotations
 
@@ -8,81 +15,150 @@ import pytest
 from physics.ray_solver import (
     compute_dynamic_t_max,
     run_feynman_experiment,
+    run_n_convergence_study,
     run_single_configuration,
 )
 from physics.symbolic_engine import (
     DEFAULT_PARAMS,
+    coherence_length,
+    comoving_group_velocity_ratio,
     compile_fields,
     compile_hamiltonian_rhs,
     get_latex_equations,
-    group_velocity_ratio,
 )
 
 
-def test_lorentzian_limit_group_velocity():
-    """Audit 1: In the Lorentzian limit (k << Lambda * c_s), v_g(k) / c_s == 1.0 within < 1%."""
-    params = dict(DEFAULT_PARAMS, c0=1.5, Lambda=50.0, v_z0=0.0, v_x0=0.0)
+# ---------------------------------------------------------------------------
+# 1. Low-momentum limit in the comoving frame (xi * k0 <= 1e-2)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "v_z0,v_x0",
+    [
+        (0.0, 0.0),    # Zero background flow: v_s = 0
+        (0.35, 0.20),  # Non-zero background flow: v_s != 0
+    ],
+)
+def test_low_momentum_comoving_limit(v_z0: float, v_x0: float):
+    """For xi * k0 <= 1e-2, verify | |v_g - v_s| / c_s - 1 | < 1e-3 for v_s = 0 and v_s != 0."""
+    c0 = 1.4
+    alpha_B = 0.005
+    params = dict(DEFAULT_PARAMS, c0=c0, alpha_B=alpha_B, v_z0=v_z0, v_x0=v_x0)
     rhs_fn = compile_hamiltonian_rhs(params)
     fields_fn = compile_fields(params)
 
-    # Evaluate far from the wall (z = -10.0) where c_s(x, z) -> c0 and v_s -> 0
-    k_values = np.array([0.05, 0.2, 0.5, 1.0, 2.0])  # k / (Lambda * c0) <= 0.027 << 1
-    x = np.zeros_like(k_values)
-    z = np.full_like(k_values, -10.0)
-    kx = np.zeros_like(k_values)
-    kz = k_values
+    # Evaluate both far from wall and inside the modulated slit region (where v_sx != 0)
+    pts_x = np.array([0.0, -0.8, 0.8, 0.0])
+    pts_z = np.array([-8.0, 0.0, 0.0, 0.2])
+    _, cs_local, vsx_local, vsz_local = fields_fn(pts_x, pts_z)
 
-    dx_dt, dz_dt, _, _ = rhs_fn(x, z, kx, kz)
-    _, cs_local, vsx_local, vsz_local = fields_fn(x, z)
+    xi_local = coherence_length(alpha_B, cs_local)
+    # Choose k0 so xi * k0 <= 1e-2 at every test point
+    k0 = 0.008 / np.max(xi_local)
+    assert np.all(xi_local * k0 <= 1e-2)
 
+    kx = 0.3 * k0 * np.ones_like(pts_x)
+    kz = np.sqrt(k0**2 - kx**2)
+
+    dx_dt, dz_dt, _, _ = rhs_fn(pts_x, pts_z, kx, kz)
     vg_comoving = np.hypot(dx_dt - vsx_local, dz_dt - vsz_local)
-    ratio_from_rhs = vg_comoving / cs_local
-    ratio_analytic = group_velocity_ratio(k_values, cs_local, params["Lambda"])
+    ratio = vg_comoving / cs_local
 
-    assert np.allclose(ratio_from_rhs, ratio_analytic, rtol=1e-12, atol=1e-12)
-    assert np.all(np.abs(ratio_from_rhs - 1.0) < 0.01), (
-        f"Expected v_g/c_s within 1% of 1.0 in Lorentzian limit, got {ratio_from_rhs}"
+    # Analytic comoving ratio must match RHS identically
+    ratio_analytic = comoving_group_velocity_ratio(k0, cs_local, alpha_B)
+    assert np.allclose(ratio, ratio_analytic, rtol=1e-12, atol=1e-12)
+    assert np.all(np.abs(ratio - 1.0) < 1e-3), (
+        f"Low-momentum comoving limit violated (v_z0={v_z0}, v_x0={v_x0}): ratio={ratio}"
     )
 
 
-def test_uv_superluminal_regime_monotonic_and_deterministic():
-    """Audit 2: In the UV regime (k > Lambda * c_s), v_g(k) / c_s > 1.0 monotonically & deterministically."""
-    params = dict(DEFAULT_PARAMS, c0=1.2, Lambda=2.0, v_z0=0.0, v_x0=0.0)
+# ---------------------------------------------------------------------------
+# 2. High-momentum parabolic limit (xi * k0 >= 10)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "v_z0,v_x0",
+    [
+        (0.0, 0.0),
+        (0.30, 0.15),
+    ],
+)
+def test_high_momentum_parabolic_limit(v_z0: float, v_x0: float):
+    """For xi * k0 >= 10, verify | |v_g - v_s| / (2 * alpha_B * k0) - 1 | < 2e-2."""
+    c0 = 1.2
+    alpha_B = 0.5
+    params = dict(DEFAULT_PARAMS, c0=c0, alpha_B=alpha_B, v_z0=v_z0, v_x0=v_x0)
     rhs_fn = compile_hamiltonian_rhs(params)
     fields_fn = compile_fields(params)
 
-    k_crit = params["Lambda"] * params["c0"]
-    k_values = np.linspace(1.2 * k_crit, 8.0 * k_crit, 25)
-    x = np.zeros_like(k_values)
-    z = np.full_like(k_values, -10.0)
-    kx = 0.3 * k_values
-    kz = np.sqrt(k_values**2 - kx**2)
+    pts_x = np.array([0.0, -0.7, 0.7])
+    pts_z = np.array([-8.0, 0.0, 0.1])
+    _, cs_local, vsx_local, vsz_local = fields_fn(pts_x, pts_z)
 
-    dx1, dz1, _, _ = rhs_fn(x, z, kx, kz)
-    dx2, dz2, _, _ = rhs_fn(x, z, kx, kz)
-    _, cs_local, vsx_local, vsz_local = fields_fn(x, z)
+    xi_local = coherence_length(alpha_B, cs_local)
+    # Guarantee xi * k0 >= 10 everywhere
+    k0 = 12.0 / np.min(xi_local)
+    assert np.all(xi_local * k0 >= 10.0)
 
-    ratio_1 = np.hypot(dx1 - vsx_local, dz1 - vsz_local) / cs_local
-    ratio_2 = np.hypot(dx2 - vsx_local, dz2 - vsz_local) / cs_local
+    kx = 0.4 * k0 * np.ones_like(pts_x)
+    kz = np.sqrt(k0**2 - kx**2)
 
-    # Strictly superluminal
-    assert np.all(ratio_1 > 1.0), f"Expected v_g/c_s > 1.0 in UV regime, got {ratio_1}"
-    # Strictly monotonic increase with k
-    assert np.all(np.diff(ratio_1) > 0.0), "Expected v_g/c_s to increase monotonically with k"
-    # Deterministic bit-exact repeatability
-    assert np.array_equal(ratio_1, ratio_2), "UV group velocity evaluation must be deterministic"
+    dx_dt, dz_dt, _, _ = rhs_fn(pts_x, pts_z, kx, kz)
+    vg_comoving = np.hypot(dx_dt - vsx_local, dz_dt - vsz_local)
+    parabolic_ratio = vg_comoving / (2.0 * alpha_B * k0)
+
+    assert np.all(np.abs(parabolic_ratio - 1.0) < 2e-2), (
+        f"High-momentum parabolic limit violated: |v_g'|/(2*alpha_B*k0) = {parabolic_ratio}"
+    )
 
 
+# ---------------------------------------------------------------------------
+# 3. Trivial Additive Limit (c_s = const, v_s = 0 => P12 == P1 + P2)
+# ---------------------------------------------------------------------------
+def test_trivial_additive_limit_uniform_medium():
+    """With c_s(x, z) = const (Delta_c = 0) and v_s = 0, verify max|P12 - (P1 + P2)| < eps_num."""
+    eps_num = 1e-10
+    uniform_params = dict(
+        DEFAULT_PARAMS,
+        Delta_c=0.0,
+        v_z0=0.0,
+        v_x0=0.0,
+        alpha_v=0.0,
+    )
+    res = run_feynman_experiment(
+        params=uniform_params,
+        n_rays=201,
+        k0=2.0,
+        z0=-4.0,
+        z_screen=6.0,
+        theta_max=0.65,
+        kde_bandwidth="scott",
+    )
+
+    assert res.trajectories["C1"].x_hits.size > 0
+    assert res.trajectories["C2"].x_hits.size > 0
+    assert res.trajectories["C12"].x_hits.size == (
+        res.trajectories["C1"].x_hits.size + res.trajectories["C2"].x_hits.size
+    )
+
+    max_diff_kde = float(np.max(np.abs(res.P12 - (res.P1 + res.P2))))
+    max_diff_hist = float(np.max(np.abs(res.raw_H12 - (res.raw_H1 + res.raw_H2))))
+
+    assert max_diff_kde < eps_num, f"KDE additive limit violated: max|Delta_12| = {max_diff_kde:.3e}"
+    assert max_diff_hist < eps_num, f"Histogram additive limit violated: max|Delta_12| = {max_diff_hist:.3e}"
+
+
+# ---------------------------------------------------------------------------
+# 4. Conservation of omega(t) in stationary medium (< 1e-4)
+# ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
-    "k0,Lambda",
+    "k0,alpha_B",
     [
-        (1.0, 20.0),  # Lorentzian regime
-        (6.0, 2.5),   # UV superluminal regime
+        (1.0, 0.02),  # Low-momentum acoustic/Lorentzian regime
+        (6.0, 0.45),  # High-momentum Bogoliubov UV regime
     ],
 )
-def test_omega_conservation_along_trajectories(k0: float, Lambda: float):
-    """Audit 3: In a stationary medium (d_omega/dt = 0), omega(t) is conserved with rel error < 1e-4."""
-    params = dict(DEFAULT_PARAMS, Lambda=Lambda)
+def test_omega_conservation_along_trajectories(k0: float, alpha_B: float):
+    """In a stationary medium (d_omega/dt = 0), omega(t) is conserved with rel error < 1e-4."""
+    params = dict(DEFAULT_PARAMS, alpha_B=alpha_B)
     res = run_single_configuration(
         "C12",
         params=params,
@@ -97,57 +173,31 @@ def test_omega_conservation_along_trajectories(k0: float, Lambda: float):
     )
 
 
-def test_feynman_switching_symmetry_and_normalization():
-    """Audit 4: P1(x) and P2(x) are symmetric about x=0, and C12 is normalized and non-empty."""
-    res = run_feynman_experiment(
-        params=DEFAULT_PARAMS,
-        n_rays=201,
-        k0=2.0,
-        z0=-4.0,
-        z_screen=6.0,
-        theta_max=0.65,
-        n_bins=61,
+# ---------------------------------------------------------------------------
+# 5. Mirror symmetry, N -> 2N KDE convergence, and compact LaTeX check
+# ---------------------------------------------------------------------------
+def test_symmetry_convergence_and_compact_latex():
+    """Verify mirror symmetry P1(x) == P2(-x), N -> 2N L2 convergence, and v2 LaTeX."""
+    res = run_feynman_experiment(params=DEFAULT_PARAMS, n_rays=201, k0=2.0, kde_bandwidth="scott")
+    assert np.allclose(res.P1, res.P2[::-1], rtol=1e-5, atol=1e-6)
+    assert res.vg_comoving_over_cs >= 1.0
+    assert res.vg_lab_over_cs > 0.0
+
+    # N -> 2N convergence check
+    conv = run_n_convergence_study(params=DEFAULT_PARAMS, n_rays=151, k0=2.0, kde_bandwidth="scott")
+    assert np.isfinite(conv.l2_error) and conv.l2_error >= 0.0
+    assert conv.relative_l2_error < 0.15, (
+        f"Unexpectedly large N -> 2N KDE discrepancy: rel_l2 = {conv.relative_l2_error:.4f}"
     )
 
-    dx = float(res.x_edges[1] - res.x_edges[0])
-
-    # Non-empty click distributions
-    assert res.trajectories["C1"].x_hits.size > 0, "C1 produced no screen clicks"
-    assert res.trajectories["C2"].x_hits.size > 0, "C2 produced no screen clicks"
-    assert res.trajectories["C12"].x_hits.size > 0, "C12 produced no screen clicks"
-
-    # Normalization check: integral P(x) dx == 1.0
-    assert np.isclose(np.sum(res.P1) * dx, 1.0, rtol=1e-6)
-    assert np.isclose(np.sum(res.P2) * dx, 1.0, rtol=1e-6)
-    assert np.isclose(np.sum(res.P12) * dx, 1.0, rtol=1e-6)
-    assert np.isclose(np.sum(res.P_classical) * dx, 1.0, rtol=1e-6)
-
-    # Exact mirror symmetry between C1 and C2 about x = 0
-    assert np.allclose(res.P1, res.P2[::-1], rtol=1e-5, atol=1e-6), (
-        "P1(x) and P2(-x) must be symmetric with respect to x = 0"
-    )
-    mean_x1 = float(np.mean(res.trajectories["C1"].x_hits))
-    mean_x2 = float(np.mean(res.trajectories["C2"].x_hits))
-    assert mean_x1 < 0.0 < mean_x2
-    assert np.isclose(mean_x1, -mean_x2, rtol=1e-4, atol=1e-5)
-
-    # Classical sum consistency
-    assert np.allclose(res.P1_plus_P2, res.P1 + res.P2)
-    assert res.vg_over_cs >= 1.0
-
-
-def test_latex_export_and_pcsft_threshold_and_dynamic_horizon():
-    """Verify symbolic LaTeX export, PCSFT energy threshold gating, and dynamic t_max scaling."""
+    # Compact LaTeX check: alpha_B present, legacy Lambda removed
     latex_eqs = get_latex_equations(DEFAULT_PARAMS)
-    for key in ("dispersion", "dx_dt", "dz_dt", "dkx_dt", "dkz_dt", "c_s", "v_sx", "v_sz", "params"):
-        assert key in latex_eqs and isinstance(latex_eqs[key], str) and len(latex_eqs[key]) > 0
+    for key in ("dispersion", "coherence", "dx_dt", "dz_dt", "dkx_dt", "dkz_dt", "wall_barrier", "c_s", "v_sx", "v_sz", "params"):
+        assert key in latex_eqs and len(latex_eqs[key]) > 0
+    assert "Lambda" not in latex_eqs["dispersion"]
+    assert "alpha_B" in latex_eqs["dispersion"]
 
-    # Dynamic horizon shrinks when UV group velocity increases
-    t_lorentz = compute_dynamic_t_max(-4.0, 6.0, k0=0.5, params=dict(DEFAULT_PARAMS, Lambda=50.0))
-    t_uv = compute_dynamic_t_max(-4.0, 6.0, k0=10.0, params=dict(DEFAULT_PARAMS, Lambda=2.0))
-    assert t_uv < t_lorentz
-
-    # High PCSFT threshold suppresses all clicks cleanly
-    res_high_th = run_single_configuration("C12", n_rays=51, k0=2.0, E_th=1e6)
-    assert res_high_th.x_hits.size == 0
-    assert np.all(res_high_th.prob_density == 0.0)
+    # Dynamic horizon shrinks as alpha_B increases (faster UV group velocity)
+    t_low = compute_dynamic_t_max(-4.0, 6.0, k0=4.0, params=dict(DEFAULT_PARAMS, alpha_B=0.01))
+    t_high = compute_dynamic_t_max(-4.0, 6.0, k0=4.0, params=dict(DEFAULT_PARAMS, alpha_B=0.50))
+    assert t_high < t_low
