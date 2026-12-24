@@ -1,0 +1,44 @@
+{
+  "units": "dimensionless (hbar = 1, m = 1)",
+  "q0": 0.8,
+  "t_final": 4.0,
+  "dt_sweep": [
+    {
+      "dt": 0.02,
+      "max_q_error": 0.00012032922846394456,
+      "max_energy_drift": 5.2551225528829626e-05,
+      "max_rel_energy_drift": 0.00013453113735380383,
+      "runtime_s": 0.012250599975232035
+    },
+    {
+      "dt": 0.01,
+      "max_q_error": 3.0071712637358416e-05,
+      "max_energy_drift": 1.3137095065229865e-05,
+      "max_rel_energy_drift": 3.363096336698845e-05,
+      "runtime_s": 0.023703199985902756
+    },
+    {
+      "dt": 0.005,
+      "max_q_error": 7.517266573664472e-06,
+      "max_energy_drift": 3.2843587575159816e-06,
+      "max_rel_energy_drift": 8.407958419240912e-06,
+      "runtime_s": 0.04441560001578182
+    },
+    {
+      "dt": 0.002,
+      "max_q_error": 1.2027330313912898e-06,
+      "max_energy_drift": 5.254945891763896e-07,
+      "max_rel_energy_drift": 1.3452661482915573e-06,
+      "runtime_s": 0.11153980001108721
+    },
+    {
+      "dt": 0.001,
+      "max_q_error": 3.0068220180368144e-07,
+      "max_energy_drift": 1.313735215058287e-07,
+      "max_rel_energy_drift": 3.363162150549215e-07,
+      "runtime_s": 0.2407153999665752
+    }
+  ],
+  "solve_ivp_max_q_error": 2.5616331278399684e-10,
+  "solve_ivp_max_energy_drift": 8.604411627644026e-11
+}

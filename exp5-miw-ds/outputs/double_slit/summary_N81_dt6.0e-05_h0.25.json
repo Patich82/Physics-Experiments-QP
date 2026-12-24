@@ -1,0 +1,131 @@
+{
+  "units": "dimensionless (hbar = 1, m = 1)",
+  "params": {
+    "N": 81,
+    "d": 5.0,
+    "sigma": 0.5,
+    "T": 2.5,
+    "dt": 5.985354087772048e-05,
+    "h_kernel": 0.25,
+    "x_grid_bounds": [
+      -12.0,
+      12.0
+    ],
+    "n_grid": 2401,
+    "fringe_region": [
+      -5.0,
+      5.0
+    ],
+    "initial_qm_overlap": 3.726653172078671e-06
+  },
+  "runs": {
+    "1": {
+      "status": "ok",
+      "energy_initial": 40.1592301653461,
+      "max_energy_drift": 1.0012637119416468e-07,
+      "max_rel_energy_drift": 2.493234327000744e-09,
+      "min_separation_overall": 0.015475484508190362,
+      "max_speed_overall": 2.4669797116362915,
+      "order_violations": 0,
+      "rejected_steps": 0,
+      "runtime_s": 2.6205649999901652
+    },
+    "2": {
+      "status": "ok",
+      "energy_initial": 40.1592301653461,
+      "max_energy_drift": 1.0012638540501939e-07,
+      "max_rel_energy_drift": 2.4932346808634718e-09,
+      "min_separation_overall": 0.015475484508190362,
+      "max_speed_overall": 2.466979711636357,
+      "order_violations": 0,
+      "rejected_steps": 0,
+      "runtime_s": 2.4593764999881387
+    },
+    "12": {
+      "status": "ok",
+      "energy_initial": 41.17272369189138,
+      "max_energy_drift": 0.00018900935494059468,
+      "max_rel_energy_drift": 4.5906449219879635e-06,
+      "min_separation_overall": 0.03095467813642383,
+      "max_speed_overall": 2.783071114482896,
+      "order_violations": 0,
+      "rejected_steps": 0,
+      "runtime_s": 2.498670500004664
+    }
+  },
+  "metrics": {
+    "E1": 0.3829070424495052,
+    "E2": 0.13204718699764095,
+    "A": 0.15324622162626725,
+    "miw_fringes": {
+      "region": [
+        -5.0,
+        5.0
+      ],
+      "maxima_x": [
+        -3.83,
+        0.0,
+        3.83
+      ],
+      "maxima_y": [
+        0.08071085847447221,
+        0.12775842707782017,
+        0.08071085847424936
+      ],
+      "minima_x": [
+        -2.799999999999999,
+        2.8000000000000007
+      ],
+      "minima_y": [
+        0.06466882348164345,
+        0.06466882348233845
+      ],
+      "fringe_spacings": [
+        3.83,
+        3.83
+      ],
+      "mean_fringe_spacing": 3.83,
+      "std_fringe_spacing": 0.0,
+      "visibility": 0.3278621058726785,
+      "visibility_i_max": 0.12775842707782017,
+      "visibility_i_min": 0.06466882348199095,
+      "n_maxima": 3,
+      "n_minima": 2
+    },
+    "ref_fringes": {
+      "region": [
+        -5.0,
+        5.0
+      ],
+      "maxima_x": [
+        -3.0700000000000003,
+        0.0,
+        3.0700000000000003
+      ],
+      "maxima_y": [
+        0.12702958694056676,
+        0.19350239322305482,
+        0.12702958694056676
+      ],
+      "minima_x": [
+        -1.58,
+        1.58
+      ],
+      "minima_y": [
+        0.0156269285124367,
+        0.0156269285124367
+      ],
+      "fringe_spacings": [
+        3.0700000000000003,
+        3.0700000000000003
+      ],
+      "mean_fringe_spacing": 3.0700000000000003,
+      "std_fringe_spacing": 0.0,
+      "visibility": 0.850552487018518,
+      "visibility_i_max": 0.19350239322305482,
+      "visibility_i_min": 0.0156269285124367,
+      "n_maxima": 3,
+      "n_minima": 2
+    }
+  }
+}
